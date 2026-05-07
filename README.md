@@ -1,3 +1,5 @@
+> **Fork notice:** This is a modified version of [clawd-on-desk](https://github.com/rullerzhou-afk/clawd-on-desk) by [rullerzhou-afk](https://github.com/rullerzhou-afk), licensed under [AGPL-3.0](LICENSE). Modifications include ntfy push notifications, mobile AI Q&A, todo creation via mobile, and daily morning briefing features.
+
 <p align="center">
   <img src="assets/tray-icon.png" width="128" alt="Clawd">
 </p>
@@ -50,7 +52,7 @@ Thinking when you prompt, typing when tools run, juggling subagents, reviewing p
 - **12 animated states** — idle, thinking, typing, building, juggling, conducting, error, happy, notification, sweeping, carrying, sleeping
 - **Eye tracking** — Clawd follows your cursor in idle state, with body lean and shadow stretch
 - **Sleep sequence** — yawning, dozing, collapsing, sleeping after 60s idle; mouse movement triggers a startled wake-up animation
-- **Click reactions** — double-click for a poke, 4 clicks for a flail
+- **Click reactions** — single-click for a poke, double-click brings VS Code to front, 4 clicks for a flail
 - **Drag from any state** — grab Clawd anytime (Pointer Capture prevents fast-flick drops), release to resume
 - **Mini mode** — drag to right edge or right-click "Mini Mode"; Clawd hides at screen edge with peek-on-hover, mini alerts/celebrations, and parabolic jump transitions
 
@@ -120,6 +122,35 @@ Clawd adapts to multi-monitor setups: proportional sizing uses the display Clawd
   <video src="https://github.com/user-attachments/assets/dc5041a8-a952-4f97-b78d-c7f82b863b23" width="480" controls muted playsinline></video>
 </p>
 <p align="center"><sub>Demo video contributed alongside <a href="https://github.com/rullerzhou-afk/clawd-on-desk/pull/103">PR #103</a>.</sub></p>
+
+## Buddy (Windows-only)
+
+Click the pet, or tray right-click → **Buddy** to open the secretary panel. The panel pops up next to the pet and hides when it loses focus.
+
+### Features
+
+- **Todos** — create, edit, set reminder times; Clawd pops a notification bubble when a reminder fires
+- **Outlook Calendar** — reads your local Outlook calendar in real time, lists meetings for the next 48 hours; fires a 10-minute alert (during work hours 08:00–18:00) before each meeting
+- **Memos** — quick notes with Claude-powered semantic search
+- **AI Chat** — ask Claude anything; context automatically includes your current todos and today's calendar
+
+### Requirements (one-time)
+
+```bash
+pip install fastapi uvicorn anthropic pywin32
+```
+
+Add your API key to `~/.claude/settings.json`:
+
+```json
+{ "env": { "ANTHROPIC_API_KEY": "sk-ant-..." } }
+```
+
+### Starting up
+
+Double-click `start-silent.vbs` (launches silently, no console window). The backend process is managed automatically — started on app launch, killed on exit.
+
+> **Note:** Calendar integration requires Outlook desktop installed (win32com COM). Other features work without Outlook. Calendar is not available on macOS or Linux.
 
 ## Quick Start
 
