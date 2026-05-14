@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 const snapshotListeners = new Set();
 const langListeners = new Set();
+const reminderListeners = new Set();
 
 ipcRenderer.on("session-hud:session-snapshot", (_event, snapshot) => {
   for (const cb of snapshotListeners) {
@@ -17,12 +18,19 @@ ipcRenderer.on("session-hud:lang-change", (_event, payload) => {
   }
 });
 
+ipcRenderer.on("session-hud:show-reminder", (_event, payload) => {
+  for (const cb of reminderListeners) {
+    try { cb(payload); } catch (err) { console.warn("session hud reminder listener threw:", err); }
+  }
+});
+
 contextBridge.exposeInMainWorld("sessionHudAPI", {
   getI18n: () => ipcRenderer.invoke("session-hud:get-i18n"),
   focusSession: (sessionId) => ipcRenderer.send("session-hud:focus-session", sessionId),
   openDashboard: () => ipcRenderer.send("session-hud:open-dashboard"),
   setPinned: (value) => ipcRenderer.send("session-hud:set-pinned", !!value),
   ackCompletion: (sessionId) => ipcRenderer.invoke("session:ack-completion", sessionId),
+  dismissReminder: (id) => ipcRenderer.send("session-hud:dismiss-reminder", id),
   onSessionSnapshot: (cb) => {
     if (typeof cb !== "function") return () => {};
     snapshotListeners.add(cb);
@@ -32,5 +40,10 @@ contextBridge.exposeInMainWorld("sessionHudAPI", {
     if (typeof cb !== "function") return () => {};
     langListeners.add(cb);
     return () => langListeners.delete(cb);
+  },
+  onReminder: (cb) => {
+    if (typeof cb !== "function") return () => {};
+    reminderListeners.add(cb);
+    return () => reminderListeners.delete(cb);
   },
 });

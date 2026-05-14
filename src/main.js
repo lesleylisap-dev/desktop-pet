@@ -889,7 +889,7 @@ const _permCtx = {
   },
 };
 const _perm = initPermission(_permCtx);
-const { showPermissionBubble, resolvePermissionEntry, sendPermissionResponse, repositionBubbles, permLog, PASSTHROUGH_TOOLS, addPendingPermission, removePendingPermission, maybeStartRemoteApproval, showCodexNotifyBubble, clearCodexNotifyBubbles, showKimiNotifyBubble, clearKimiNotifyBubbles, syncPermissionShortcuts, replyOpencodePermission } = _perm;
+const { showPermissionBubble, resolvePermissionEntry, sendPermissionResponse, repositionBubbles, permLog, PASSTHROUGH_TOOLS, addPendingPermission, removePendingPermission, maybeStartRemoteApproval, showCodexNotifyBubble, clearCodexNotifyBubbles, showKimiNotifyBubble, clearKimiNotifyBubbles, showReminderBubble, syncPermissionShortcuts, replyOpencodePermission } = _perm;
 const pendingPermissions = _perm.pendingPermissions;
 let permDebugLog = null; // set after app.whenReady()
 let updateDebugLog = null; // set after app.whenReady()
@@ -1104,7 +1104,7 @@ const { startMainTick, resetIdleTimer } = _tick;
 
 // ── Terminal focus — delegated to src/focus.js ──
 const _focus = require("./focus")({ _allowSetForeground, focusLog });
-const { initFocusHelper, killFocusHelper, focusTerminalWindow, clearMacFocusCooldownTimer } = _focus;
+const { initFocusHelper, killFocusHelper, focusTerminalWindow, focusVSCodeWindow, clearMacFocusCooldownTimer } = _focus;
 
 function getFocusableLocalHudSessionIds() {
   if (!_state || typeof _state.buildSessionSnapshot !== "function") return [];
@@ -1268,6 +1268,14 @@ function sessionLog(msg) {
   const { rotatedAppend } = require("./log-rotate");
   rotatedAppend(sessionDebugLog, `[${new Date().toISOString()}] ${msg}\n`);
 }
+
+ipcMain.on("open-vscode", () => {
+  focusVSCodeWindow();
+});
+
+ipcMain.on("open-secretary", () => {
+  require("./secretary").show(getPetWindowBounds());
+});
 
 ipcMain.on("sound-playback-error", (_event, payload) => {
   const phase = payload && typeof payload.phase === "string"
@@ -1844,6 +1852,7 @@ const _menuCtx = {
   getActiveThemeCapabilities: () => themeRuntime.getActiveThemeCapabilities(),
   ensureUserThemesDir: () => themeLoader.ensureUserThemesDir(),
   openSettingsWindow: () => settingsWindowRuntime.open(),
+  openSecretary: () => require("./secretary").show(getPetWindowBounds()),
 };
 const _menu = require("./menu")(_menuCtx);
 const { t, buildContextMenu, buildTrayMenu, rebuildAllMenus, createTray,
@@ -2445,6 +2454,30 @@ if (!gotTheLock) {
     // Auto-install VS Code/Cursor terminal-focus extension
     try { installTerminalFocusExtension(); } catch (err) {
       console.warn("Clawd: failed to auto-install terminal-focus extension:", err.message);
+    }
+
+    // ── Secretary: start Python backend + register IPC ──
+    {
+      const _secretary = require("./secretary");
+
+      function _meetingHudTitle(subject) {
+        const cleaned = (subject || "").replace(/\s*[\[\(（【].*/, "").trim();
+        const words = cleaned.split(/\s+/).filter((w) => w.length >= 2 && !/^\d+$/.test(w));
+        return words.slice(0, 2).join(" ") || (subject || "").slice(0, 10);
+      }
+
+      _secretary.events.on("event", (ev) => {
+        if (ev.type === "reminder") {
+          applyState(_mini.getMiniMode() ? "mini-alert" : "notification");
+          _sessionHud.showReminderInHud(ev.title || ev.message);
+          if (_mini.getMiniMode()) showReminderBubble({ message: ev.message });
+        }
+        if (ev.type === "calendar-alert") {
+          applyState(_mini.getMiniMode() ? "mini-alert" : "notification");
+          _sessionHud.showReminderInHud(_meetingHudTitle(ev.subject || ev.message));
+          if (_mini.getMiniMode()) showReminderBubble({ message: ev.message });
+        }
+      });
     }
 
     // Auto-updater: setup event handlers (user triggers check via tray menu)

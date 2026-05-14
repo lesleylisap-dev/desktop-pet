@@ -87,6 +87,12 @@ bin/cc-connect-clawd/*/cc-connect-clawd.exe
 !bin/cc-connect-clawd/
 !bin/cc-connect-clawd/README.md
 
+# Backend runtime data (database, logs)
+backend/data/
+
+# Local test logs
+小螃蟹测试日志.txt
+
 # GIF recording tools (not part of main project)
 scripts/*
 !scripts/remote-deploy.sh

@@ -7,6 +7,7 @@ const RECENT_DONE_UNREAD_MS = 60 * 1000;
 
 let snapshot = { sessions: [], orderedIds: [], hudTotalNonIdle: 0, hudLastTitle: null, hudShowStateLabels: true, hudShowElapsed: true, hudAutoHide: false, hudPinned: false };
 let i18nPayload = { lang: "en", translations: {} };
+let reminders = [];
 
 const unreadSessions = new Set();
 const prevBadges = new Map();
@@ -127,6 +128,31 @@ const BELL_SVG = `<svg width="11" height="11" viewBox="0 0 24 24" fill="currentC
 const FOCUS_UNAVAILABLE_SVG = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l16 16"/><path d="M9.5 5h5"/><path d="M7 9h10"/><path d="M5 14h9"/><path d="M12 19h5"/></svg>`;
 const PIN_SVG_FILLED = `<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 4l6 6-4 1-3 3 1 5-2 1-4-4-5 5-1-1 5-5-4-4 1-2 5 1 3-3 1-4z"/></svg>`;
 const PIN_SVG_OUTLINE = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14 4l6 6-4 1-3 3 1 5-2 1-4-4-5 5-1-1 5-5-4-4 1-2 5 1 3-3 1-4z"/></svg>`;
+
+function createReminderRow(notif) {
+  const row = document.createElement("div");
+  row.className = "row row-reminder";
+  const left = document.createElement("div");
+  left.className = "left";
+  const dot = document.createElement("span");
+  dot.className = "dot dot-reminder";
+  left.appendChild(dot);
+  const title = document.createElement("span");
+  title.className = "title";
+  title.textContent = notif.title;
+  left.appendChild(title);
+  row.appendChild(left);
+  const right = document.createElement("span");
+  right.className = "right right-reminder";
+  right.textContent = "⏰ 10分钟后";
+  row.appendChild(right);
+  row.addEventListener("click", () => {
+    reminders = reminders.filter((r) => r.id !== notif.id);
+    window.sessionHudAPI.dismissReminder(notif.id);
+    render();
+  });
+  return row;
+}
 
 function updateUnread(sessions) {
   const now = Date.now();
@@ -308,15 +334,24 @@ function render() {
   updateUnread(sessions);
   hudEl.replaceChildren();
   hudEl.classList.toggle("has-pin", snapshot.hudAutoHide === true);
-  if (!sessions.length) return;
+  if (!sessions.length && !reminders.length) return;
 
   const now = Date.now();
-  const { expanded, folded } = splitHudLayout(sessions);
 
-  for (const session of expanded) {
+  for (const notif of reminders) {
+    hudEl.appendChild(createReminderRow(notif));
+  }
+
+  const sessionSlots = Math.max(0, HUD_MAX_EXPANDED_ROWS - reminders.length);
+  const { expanded, folded } = splitHudLayout(sessions.slice(0, sessionSlots + (sessions.length - sessionSlots)));
+
+  for (const session of expanded.slice(0, sessionSlots)) {
     hudEl.appendChild(createRowForSession(session, now));
   }
-  if (folded.length > 0) {
+  const remaining = sessions.slice(sessionSlots);
+  if (remaining.length > 0) {
+    hudEl.appendChild(createFoldedRow(remaining.length));
+  } else if (folded.length > 0) {
     hudEl.appendChild(createFoldedRow(folded.length));
   }
 
@@ -343,6 +378,15 @@ async function init() {
     snapshot = nextSnapshot || snapshot;
     render();
   });
+
+  if (typeof window.sessionHudAPI.onReminder === "function") {
+    window.sessionHudAPI.onReminder((notif) => {
+      if (notif && notif.id && !reminders.find((r) => r.id === notif.id)) {
+        reminders.push(notif);
+        render();
+      }
+    });
+  }
 
   i18nPayload = await window.sessionHudAPI.getI18n() || i18nPayload;
   render();

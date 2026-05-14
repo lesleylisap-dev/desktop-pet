@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src http://127.0.0.1:7789">
+  <title>秘书助手</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <div class="tabs">
+    <button class="tab active" data-tab="todo">📋 待办</button>
+    <button class="tab" data-tab="calendar">📅 日历</button>
+    <button class="tab" data-tab="memo">📝 备忘</button>
+    <button class="tab" data-tab="chat">💬 对话</button>
+  </div>
+
+  <!-- Todo Panel -->
+  <div class="panel active" id="panel-todo">
+    <div class="input-row">
+      <input id="todo-input" type="text" placeholder="添加待办…（自然语言，如：明天3点提醒开会）">
+      <button class="btn" id="todo-add">+</button>
+    </div>
+    <div class="list" id="todo-list"></div>
+  </div>
+
+  <!-- Calendar Panel -->
+  <div class="panel" id="panel-calendar">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-shrink:0">
+      <span class="section-label">接下来的会议</span>
+      <button class="btn ghost" id="cal-refresh" style="font-size:11px;padding:4px 8px">刷新</button>
+    </div>
+    <div class="list" id="cal-list"></div>
+  </div>
+
+  <!-- Memo Panel -->
+  <div class="panel" id="panel-memo">
+    <div class="input-row">
+      <input id="memo-search" type="text" placeholder="搜索备忘录…（自然语言）">
+      <button class="btn ghost" id="memo-do-search">搜</button>
+    </div>
+    <div id="memo-answer" style="display:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px;font-size:12px;line-height:1.6;flex-shrink:0"></div>
+    <div class="input-row">
+      <input id="memo-input" type="text" placeholder="记录备忘…">
+      <button class="btn" id="memo-add">保存</button>
+    </div>
+    <div class="list" id="memo-list"></div>
+  </div>
+
+  <!-- Chat Panel -->
+  <div class="panel" id="panel-chat">
+    <div class="chat-messages" id="chat-messages">
+      <div class="msg bot">你好！我是你的桌面秘书 🐾 有什么可以帮你？</div>
+    </div>
+    <div class="input-row">
+      <input id="chat-input" type="text" placeholder="问我任何问题…">
+      <button class="btn" id="chat-send">发送</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="panel.js"></script>
+</body>
+</html>

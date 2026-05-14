@@ -282,10 +282,6 @@ function createCard(session, now) {
   button.disabled = session.canFocus !== true;
   button.addEventListener("click", async () => {
     window.dashboardAPI.focusSession(session.id);
-    // Best-effort ack alongside focus. Most remote-Codex sessions have
-    // canFocus=false (no terminal-jump target) and reach ack through the
-    // Mark-read button instead, but local Codex Stop sessions can land
-    // here so we ack on focus too.
     if (window.dashboardAPI && typeof window.dashboardAPI.ackCompletion === "function") {
       try { await window.dashboardAPI.ackCompletion(session.id); }
       catch (err) { console.warn("ack completion threw:", err); }
@@ -298,6 +294,7 @@ function createCard(session, now) {
   }
 
   card.appendChild(actions);
+
 
   return card;
 }

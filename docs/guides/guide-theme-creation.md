@@ -303,8 +303,8 @@ Click and drag response animations:
 ```
 
 - `drag` — plays while being dragged (no duration, loops until released)
-- `clickLeft` / `clickRight` — double-click reaction, direction-aware
-- `annoyed` — 50% chance on double-click instead of directional
+- `clickLeft` / `clickRight` — single-click reaction, direction-aware
+- `annoyed` — 50% chance on single-click instead of directional
 - `double` — 4-click rapid reaction, `files` array for random selection
 
 Omit the entire `reactions` block to disable all click and drag reactions.

@@ -251,6 +251,8 @@ module.exports = function initSessionHud(ctx) {
   let pollTimer = null;
   let autoHideRevealed = false;
   let visibleHoldUntil = 0;
+  let pendingReminderCount = 0;
+  const pendingReminderQueue = [];
 
   function getCurrentSnapshot() {
     return typeof ctx.getSessionSnapshot === "function"
@@ -277,6 +279,7 @@ module.exports = function initSessionHud(ctx) {
   }
 
   function shouldShow(snapshot = latestSnapshot) {
+    if (pendingReminderCount > 0) return true;
     if (!baseEligible(snapshot)) return false;
     if (ctx.sessionHudAutoHide !== true) return true;
     if (ctx.sessionHudPinned === true) return true;
@@ -470,6 +473,24 @@ module.exports = function initSessionHud(ctx) {
     notifyReservedOffsetIfChanged();
   }
 
+  function showReminderInHud(title) {
+    const id = Date.now();
+    pendingReminderCount++;
+    const item = { id, title };
+    const win = ensureSessionHud();
+    if (win && !win.isDestroyed() && didFinishLoad) {
+      win.webContents.send("session-hud:show-reminder", item);
+    } else {
+      pendingReminderQueue.push(item);
+    }
+    syncSessionHud(latestSnapshot || getCurrentSnapshot(), { sendSnapshot: false });
+  }
+
+  function dismissReminderInHud() {
+    pendingReminderCount = Math.max(0, pendingReminderCount - 1);
+    syncSessionHud(latestSnapshot || getCurrentSnapshot(), { sendSnapshot: false });
+  }
+
   function computeBounds(snapshot) {
     if (!ctx.win || ctx.win.isDestroyed()) return null;
     const petBounds = typeof ctx.getPetWindowBounds === "function" ? ctx.getPetWindowBounds() : null;
@@ -569,6 +590,9 @@ module.exports = function initSessionHud(ctx) {
     getHudReservedOffset,
     cleanup,
     getWindow: () => hudWindow,
+    hideSessionHud,
+    showReminderInHud,
+    dismissReminderInHud,
   };
 };
 

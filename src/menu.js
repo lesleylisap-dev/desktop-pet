@@ -99,15 +99,18 @@ module.exports = function initMenu(ctx) {
   function buildTrayMenu() {
     if (!ctx.tray) return;
     const items = [
+      // ── Pet state ──────────────────────────────────────────────────────────
+      {
+        label: ctx.petHidden ? t("showPet") : t("hidePet"),
+        click: () => ctx.togglePetVisibility(),
+      },
       {
         label: ctx.doNotDisturb ? t("wake") : t("sleep"),
         click: () => ctx.doNotDisturb ? ctx.disableDoNotDisturb() : ctx.enableDoNotDisturb(),
       },
       buildMiniModeMenuItem(),
       { type: "separator" },
-      // Quick-toggle noise controls. Other settings (language, theme, bubble
-      // follow, start-with-Claude, updates, etc.) were moved out of the tray
-      // and now live only in the Settings panel / About tab.
+      // ── Quick toggles ──────────────────────────────────────────────────────
       {
         label: t("hideBubbles"),
         type: "checkbox",
@@ -121,13 +124,37 @@ module.exports = function initMenu(ctx) {
         click: (menuItem) => { ctx.soundMuted = !menuItem.checked; },
       },
       { type: "separator" },
+      // ── Panels ─────────────────────────────────────────────────────────────
+      {
+        label: t("openDashboard"),
+        click: () => {
+          if (typeof ctx.openDashboard === "function") ctx.openDashboard();
+        },
+      },
+      {
+        label: t("openSecretary"),
+        click: () => {
+          if (typeof ctx.openSecretary === "function") ctx.openSecretary();
+        },
+      },
+      {
+        label: t("settings"),
+        click: () => ctx.openSettingsWindow(),
+      },
+      { type: "separator" },
+      // ── Pet window management ──────────────────────────────────────────────
+      buildBringToPrimaryDisplayMenuItem(),
+      {
+        label: t("reloadPet"),
+        click: () => {
+          if (typeof ctx.reloadPet === "function") ctx.reloadPet();
+        },
+      },
+      { type: "separator" },
+      // ── System / startup ───────────────────────────────────────────────────
       {
         label: t("startOnLogin"),
         type: "checkbox",
-        // Bound to prefs via ctx.openAtLogin. The setter routes to
-        // settings-controller → openAtLogin pre-commit gate, which calls the
-        // OS API. Subscriber in main.js rebuilds the menu on commit, so the
-        // checkbox updates without explicit buildTrayMenu/buildContextMenu().
         checked: ctx.openAtLogin,
         click: (menuItem) => { ctx.openAtLogin = menuItem.checked; },
       },
@@ -135,42 +162,25 @@ module.exports = function initMenu(ctx) {
     // macOS: Dock and Menu Bar visibility toggles
     if (isMac) {
       items.push(
-        { type: "separator" },
         {
           label: t("showInMenuBar"),
           type: "checkbox",
           checked: ctx.showTray,
-          enabled: ctx.showTray ? ctx.showDock : true, // can't uncheck if Dock is already hidden
+          enabled: ctx.showTray ? ctx.showDock : true,
           click: (menuItem) => { ctx.showTray = menuItem.checked; },
         },
         {
           label: t("showInDock"),
           type: "checkbox",
           checked: ctx.showDock,
-          enabled: ctx.showDock ? ctx.showTray : true, // can't uncheck if Menu Bar is already hidden
+          enabled: ctx.showDock ? ctx.showTray : true,
           click: (menuItem) => { ctx.showDock = menuItem.checked; },
         },
       );
     }
     items.push(
       { type: "separator" },
-      {
-        label: t("settings"),
-        click: () => ctx.openSettingsWindow(),
-      },
-      {
-        label: t("openDashboard"),
-        click: () => {
-          if (typeof ctx.openDashboard === "function") ctx.openDashboard();
-        },
-      },
-      buildBringToPrimaryDisplayMenuItem(),
-      { type: "separator" },
-      {
-        label: ctx.petHidden ? t("showPet") : t("hidePet"),
-        click: () => ctx.togglePetVisibility(),
-      },
-      { type: "separator" },
+      { label: t("restartNow"), click: () => requestAppRestart() },
       { label: t("quit"), click: () => requestAppQuit() },
     );
     ctx.tray.setContextMenu(Menu.buildFromTemplate(items));
@@ -184,6 +194,11 @@ module.exports = function initMenu(ctx) {
   function requestAppQuit() {
     ctx.isQuitting = true;
     app.quit();
+  }
+
+  function requestAppRestart() {
+    app.relaunch();
+    requestAppQuit();
   }
 
   function ensureContextMenuOwner() {
@@ -244,6 +259,7 @@ module.exports = function initMenu(ctx) {
     owner.focus();
 
     ctx.menuOpen = true;
+    if (typeof ctx.hideSessionHud === "function") ctx.hideSessionHud();
     menu.popup({
       window: owner,
       callback: () => {
@@ -258,6 +274,7 @@ module.exports = function initMenu(ctx) {
             ctx.win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
           }
         }
+        if (typeof ctx.repositionSessionHud === "function") ctx.repositionSessionHud();
       },
     });
   }
@@ -301,25 +318,30 @@ module.exports = function initMenu(ctx) {
 
   function buildContextMenu() {
     const template = [
+      // ── Pet state ──────────────────────────────────────────────────────────
       {
         ...buildMiniModeMenuItem(),
       },
-      { type: "separator" },
       {
         label: ctx.doNotDisturb ? t("wake") : t("sleep"),
         click: () => ctx.doNotDisturb ? ctx.disableDoNotDisturb() : ctx.enableDoNotDisturb(),
       },
       { type: "separator" },
+      // ── Panels ─────────────────────────────────────────────────────────────
       {
         label: t("openDashboard"),
         click: () => {
           if (typeof ctx.openDashboard === "function") ctx.openDashboard();
         },
       },
+      {
+        label: t("openSecretary"),
+        click: () => {
+          if (typeof ctx.openSecretary === "function") ctx.openSecretary();
+        },
+      },
     ];
-    // sendToDisplay is a multi-display-only tail entry. Push dynamically
-    // (rather than visible:false) — Electron leaves a phantom gap for
-    // hidden separators otherwise.
+    // sendToDisplay is a multi-display-only tail entry.
     const displays = screen.getAllDisplays();
     if (displays.length > 1 && !ctx.getMiniMode()) {
       template.push(
@@ -338,14 +360,14 @@ module.exports = function initMenu(ctx) {
           label: t("showInMenuBar"),
           type: "checkbox",
           checked: ctx.showTray,
-          enabled: ctx.showTray ? ctx.showDock : true, // can't uncheck if Dock is already hidden
+          enabled: ctx.showTray ? ctx.showDock : true,
           click: (menuItem) => { ctx.showTray = menuItem.checked; },
         },
         {
           label: t("showInDock"),
           type: "checkbox",
           checked: ctx.showDock,
-          enabled: ctx.showDock ? ctx.showTray : true, // can't uncheck if Menu Bar is already hidden
+          enabled: ctx.showDock ? ctx.showTray : true,
           click: (menuItem) => { ctx.showDock = menuItem.checked; },
         },
       );

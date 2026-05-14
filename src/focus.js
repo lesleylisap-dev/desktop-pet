@@ -1129,6 +1129,34 @@ function focusTerminalWindowLegacy(request, onDone) {
   }
 }
 
+function focusVSCodeWindow() {
+  if (!isWin) return;
+  // WScript.Shell.AppActivate works without AllowSetForegroundWindow.
+  // It also restores minimized windows. Use HWND ShowWindow as additional insurance.
+  const cmd = `
+$sh = New-Object -ComObject WScript.Shell
+$p = Get-Process -Name 'Code' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+if ($p) {
+  if ([WinFocus]::IsIconic($p.MainWindowHandle)) { [WinFocus]::ShowWindow($p.MainWindowHandle, 9) }
+  $sh.AppActivate($p.MainWindowTitle) | Out-Null
+}
+`;
+  if (psProc && psProc.stdin.writable) {
+    if (ctx._allowSetForeground && psProc.pid) {
+      try { ctx._allowSetForeground(psProc.pid); } catch {}
+    }
+    psProc.stdin.write(cmd + "\n");
+  } else {
+    psProc = null;
+    const PS = "C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
+    execFile(PS, ["-NoProfile", "-NonInteractive", "-Command", PS_FOCUS_ADDTYPE + cmd],
+      { windowsHide: true, timeout: 5000 },
+      (err) => { if (err) console.warn("focusVSCode failed:", err.message); }
+    );
+    initFocusHelper();
+  }
+}
+
 function cleanup() {
   killFocusHelper();
   clearMacFocusCooldownTimer();
@@ -1142,6 +1170,7 @@ return {
   initFocusHelper,
   killFocusHelper,
   focusTerminalWindow,
+  focusVSCodeWindow,
   clearMacFocusCooldownTimer,
   cleanup,
   __test: {
