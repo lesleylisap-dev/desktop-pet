@@ -4,6 +4,7 @@ const HUD_MAX_EXPANDED_ROWS = 3;
 
 let snapshot = { sessions: [], orderedIds: [], hudTotalNonIdle: 0, hudLastTitle: null };
 let i18nPayload = { lang: "en", translations: {} };
+let reminders = []; // {id, title}
 
 const hudEl = document.getElementById("hud");
 
@@ -54,6 +55,48 @@ function splitHudLayout(sessions) {
   return { expanded, folded };
 }
 
+function badgeLabel(badge) {
+  const key = {
+    running: "sessionBadgeRunning",
+    done: "sessionBadgeDone",
+    interrupted: "sessionBadgeInterrupted",
+    idle: "sessionBadgeIdle",
+  }[badge] || "sessionBadgeIdle";
+  return t(key);
+}
+
+function createReminderRow(notif) {
+  const row = document.createElement("div");
+  row.className = "row row-reminder";
+
+  const left = document.createElement("div");
+  left.className = "left";
+
+  const dot = document.createElement("span");
+  dot.className = "dot dot-reminder";
+  left.appendChild(dot);
+
+  const title = document.createElement("span");
+  title.className = "title";
+  title.textContent = notif.title;
+  left.appendChild(title);
+
+  row.appendChild(left);
+
+  const right = document.createElement("span");
+  right.className = "right right-reminder";
+  right.textContent = "⏰ 10分钟后";
+  row.appendChild(right);
+
+  row.addEventListener("click", () => {
+    reminders = reminders.filter((r) => r.id !== notif.id);
+    window.sessionHudAPI.dismissReminder(notif.id);
+    render();
+  });
+
+  return row;
+}
+
 function createRowForSession(session, now) {
   const row = document.createElement("div");
   row.className = "row";
@@ -78,11 +121,11 @@ function createRowForSession(session, now) {
   title.textContent = titleFor(session);
   left.appendChild(title);
 
+  row.appendChild(left);
+
   const right = document.createElement("span");
   right.className = "right";
-  right.textContent = formatElapsed(now - (Number(session.updatedAt) || now));
-
-  row.appendChild(left);
+  right.textContent = badgeLabel(session.badge);
   row.appendChild(right);
 
   row.addEventListener("click", () => {
@@ -120,10 +163,19 @@ function createFoldedRow(count) {
 function render() {
   const sessions = orderedHudSessions(snapshot);
   hudEl.replaceChildren();
-  if (!sessions.length) return;
+  if (!sessions.length && !reminders.length) return;
 
   const now = Date.now();
-  const { expanded, folded } = splitHudLayout(sessions);
+
+  // Reminder rows first
+  for (const notif of reminders) {
+    hudEl.appendChild(createReminderRow(notif));
+  }
+
+  // Session rows after (cap expanded at HUD_MAX_EXPANDED_ROWS minus reminder slots)
+  const sessionSlots = Math.max(0, HUD_MAX_EXPANDED_ROWS - reminders.length);
+  const expanded = sessions.slice(0, sessionSlots);
+  const folded = sessions.slice(sessionSlots);
 
   for (const session of expanded) {
     hudEl.appendChild(createRowForSession(session, now));
@@ -141,6 +193,12 @@ async function init() {
   window.sessionHudAPI.onSessionSnapshot((nextSnapshot) => {
     snapshot = nextSnapshot || snapshot;
     render();
+  });
+  window.sessionHudAPI.onReminder((notif) => {
+    if (notif && notif.id && !reminders.find((r) => r.id === notif.id)) {
+      reminders.push(notif);
+      render();
+    }
   });
 
   i18nPayload = await window.sessionHudAPI.getI18n() || i18nPayload;

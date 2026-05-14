@@ -351,8 +351,34 @@ function postPermissionToRunningServer(body, options, callback) {
 function resolveNodeBin(options = {}) {
   const platform = options.platform || process.platform;
 
-  // Windows: bare `node` works fine (PATH is inherited properly)
-  if (platform === "win32") return "node";
+  if (platform === "win32") {
+    // On Windows, hooks run via PowerShell which may not inherit the user's
+    // PATH (especially in VS Code extension context). Use the full node.exe path.
+    const access = options.accessSync || fs.accessSync;
+    const isElectron = options.isElectron !== undefined
+      ? options.isElectron
+      : !!process.versions.electron;
+    // If we ARE node.exe (not Electron), our own execPath is the answer
+    if (!isElectron) {
+      const execPath = options.execPath || process.execPath;
+      try { access(execPath, fs.constants.X_OK); return execPath; } catch {}
+    }
+    // Check common Windows install locations
+    const pf = process.env.ProgramFiles || "C:\\Program Files";
+    const pf86 = process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)";
+    const appData = process.env.APPDATA || "";
+    const localAppData = process.env.LOCALAPPDATA || "";
+    const candidates = [
+      path.join(pf, "nodejs", "node.exe"),
+      path.join(pf86, "nodejs", "node.exe"),
+      appData && path.join(appData, "npm", "node.exe"),
+      localAppData && path.join(localAppData, "Programs", "nodejs", "node.exe"),
+    ].filter(Boolean);
+    for (const candidate of candidates) {
+      try { access(candidate, fs.constants.X_OK); return candidate; } catch {}
+    }
+    return "node"; // fallback
+  }
 
   const isElectron = options.isElectron !== undefined
     ? options.isElectron

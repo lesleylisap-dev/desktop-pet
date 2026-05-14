@@ -9,7 +9,7 @@ const isMac = process.platform === "darwin";
 const isWin = process.platform === "win32";
 
 const HUD_BORDER_Y = 2;
-const HUD_WIDTH = 240;
+const HUD_WIDTH = 180;
 const HUD_ROW_HEIGHT = 28;
 const HUD_MAX_EXPANDED_ROWS = 3;
 const HUD_HEIGHT = HUD_ROW_HEIGHT + HUD_BORDER_Y;
@@ -131,6 +131,8 @@ module.exports = function initSessionHud(ctx) {
   let hudFlippedAbove = false;
   let lastReservedOffset = 0;
   let lastHudHeight = HUD_ROW_HEIGHT;
+  let pendingReminderCount = 0;
+  const pendingReminderQueue = [];
 
   function getCurrentSnapshot() {
     return typeof ctx.getSessionSnapshot === "function"
@@ -144,11 +146,12 @@ module.exports = function initSessionHud(ctx) {
   }
 
   function shouldShow(snapshot = latestSnapshot) {
-    if (!snapshot) return false;
     if (ctx.sessionHudEnabled === false) return false;
     if (ctx.petHidden) return false;
     if (typeof ctx.getMiniMode === "function" && ctx.getMiniMode()) return false;
     if (typeof ctx.getMiniTransitioning === "function" && ctx.getMiniTransitioning()) return false;
+    if (pendingReminderCount > 0) return true;
+    if (!snapshot) return false;
     return hasVisibleSessions(snapshot);
   }
 
@@ -204,6 +207,11 @@ module.exports = function initSessionHud(ctx) {
     hudWindow.webContents.once("did-finish-load", () => {
       didFinishLoad = true;
       sendI18n();
+      if (pendingReminderQueue.length > 0) {
+        for (const item of pendingReminderQueue.splice(0)) {
+          hudWindow.webContents.send("session-hud:show-reminder", item);
+        }
+      }
       syncSessionHud();
     });
     hudWindow.on("closed", () => {
@@ -234,8 +242,9 @@ module.exports = function initSessionHud(ctx) {
     const workArea = typeof ctx.getNearestWorkArea === "function"
       ? ctx.getNearestWorkArea(cx, cy)
       : { x: 0, y: 0, width: 1280, height: 800 };
-    const layout = computeHudLayout(snapshot);
-    const height = computeHudHeight(layout.rowCount);
+    const safeSnapshot = snapshot || { sessions: [], orderedIds: [] };
+    const layout = computeHudLayout(safeSnapshot);
+    const height = computeHudHeight(layout.rowCount + pendingReminderCount);
     lastHudHeight = height;
     return computeSessionHudBounds({ hitRect, workArea, height });
   }
@@ -297,6 +306,24 @@ module.exports = function initSessionHud(ctx) {
     if (typeof ctx.onReservedOffsetChange === "function") ctx.onReservedOffsetChange(next);
   }
 
+  function showReminderInHud(title) {
+    const id = Date.now();
+    pendingReminderCount++;
+    const item = { id, title };
+    const win = ensureSessionHud();
+    if (win && !win.isDestroyed() && didFinishLoad) {
+      win.webContents.send("session-hud:show-reminder", item);
+    } else {
+      pendingReminderQueue.push(item);
+    }
+    syncSessionHud(latestSnapshot || getCurrentSnapshot(), { sendSnapshot: false });
+  }
+
+  function dismissReminderInHud() {
+    pendingReminderCount = Math.max(0, pendingReminderCount - 1);
+    syncSessionHud(latestSnapshot || getCurrentSnapshot(), { sendSnapshot: false });
+  }
+
   function cleanup() {
     if (hudWindow && !hudWindow.isDestroyed()) hudWindow.destroy();
     hudWindow = null;
@@ -311,9 +338,12 @@ module.exports = function initSessionHud(ctx) {
     broadcastSessionSnapshot,
     repositionSessionHud,
     syncSessionHud,
+    hideSessionHud,
     sendI18n,
     getHudReservedOffset,
     cleanup,
+    showReminderInHud,
+    dismissReminderInHud,
     getWindow: () => hudWindow,
   };
 };

@@ -1197,6 +1197,20 @@ function show(data) {
     return;
   }
 
+  // Reminder notify mode — reminder message with acknowledge button
+  if (data.toolName === "ReminderNotify") {
+    headerTitle.textContent = "提醒";
+    toolPill.style.display = "none";
+    commandBlock.textContent = (data.toolInput && data.toolInput.message) || "提醒";
+    commandBlock.style.display = "";
+    btnAllow.textContent = "收到";
+    btnAllow.disabled = false;
+    btnDeny.style.display = "none";
+    suggestionsContainer.innerHTML = "";
+    revealCard();
+    return;
+  }
+
   const isPlanReview = data.toolName === "ExitPlanMode";
 
   // Header

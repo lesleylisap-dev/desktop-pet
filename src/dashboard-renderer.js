@@ -242,18 +242,6 @@ function createCard(session, now) {
   appendEvent(main, session, now);
   card.appendChild(main);
 
-  const actions = document.createElement("div");
-  actions.className = "actions";
-  const button = document.createElement("button");
-  button.type = "button";
-  button.textContent = t("dashboardJumpTerminal");
-  button.disabled = !session.sourcePid;
-  button.addEventListener("click", () => {
-    window.dashboardAPI.focusSession(session.id);
-  });
-  actions.appendChild(button);
-  card.appendChild(actions);
-
   return card;
 }
 

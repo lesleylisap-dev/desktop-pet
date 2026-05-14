@@ -59,9 +59,9 @@ function launchApp() {
       // Source / development mode
       const projectDir = path.resolve(__dirname, "..");
       if (isWin) {
-        // On Windows, .cmd files cannot be spawned directly with detached:true
-        // (EINVAL). Wrap with cmd.exe /c instead.
-        spawn("cmd.exe", ["/c", "npm.cmd", "start"], {
+        // Use absolute node path to avoid PATH issues in hook environment
+        const nodeBin = process.execPath; // node.exe that's running this script
+        spawn(nodeBin, ["launch.js"], {
           cwd: projectDir,
           detached: true,
           stdio: "ignore",

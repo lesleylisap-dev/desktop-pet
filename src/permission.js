@@ -124,7 +124,7 @@ function buildCodexPermissionResponseBody(decisionOrBehavior, message) {
 }
 
 function isPassiveNotifyEntry(permEntry) {
-  return !!(permEntry && (permEntry.isCodexNotify || permEntry.isKimiNotify));
+  return !!(permEntry && (permEntry.isCodexNotify || permEntry.isKimiNotify || permEntry.isReminderNotify));
 }
 
 function computePassiveNotifyRemainingMs(createdAt, autoCloseMs, now = Date.now()) {
@@ -318,7 +318,7 @@ function verifyUnregister(accelerator) {
 
 function getActionablePermissions() {
   return pendingPermissions.filter(
-    p => !p.isElicitation && !p.isCodexNotify && !p.isKimiNotify && p.toolName !== "ExitPlanMode"
+    p => !p.isElicitation && !p.isCodexNotify && !p.isKimiNotify && !p.isReminderNotify && p.toolName !== "ExitPlanMode"
   );
 }
 
@@ -552,7 +552,7 @@ function syncPermissionBubbleContent(permEntry) {
 
   function resolvePermissionEntry(permEntry, behavior, message) {
     // Codex notify bubbles have no HTTP connection — route to dedicated cleanup
-    if (permEntry.isCodexNotify || permEntry.isKimiNotify) {
+    if (permEntry.isCodexNotify || permEntry.isKimiNotify || permEntry.isReminderNotify) {
       dismissPassiveNotify(permEntry, `resolve:${behavior || "unknown"}`);
       return;
     }
@@ -773,7 +773,7 @@ function handleDecide(event, behavior) {
   const perm = pendingPermissions.find(p => p.bubble === senderWin);
   permLog(`IPC permission-decide: behavior=${behavior} matched=${!!perm}`);
   if (!perm) return;
-  if (perm.isCodexNotify || perm.isKimiNotify) {
+  if (perm.isCodexNotify || perm.isKimiNotify || perm.isReminderNotify) {
     dismissPassiveNotify(perm, "ipc-decide");
     return;
   }
@@ -900,9 +900,27 @@ function showKimiNotifyBubble({ sessionId, command }) {
   schedulePassiveNotifyAutoExpire(permEntry, policy.autoCloseMs);
 }
 
+function showReminderBubble({ message }) {
+  const permEntry = {
+    res: null,
+    abortHandler: null, suggestions: [],
+    sessionId: null, bubble: null, hideTimer: null,
+    toolName: "ReminderNotify",
+    toolInput: { message: message || "提醒" },
+    resolvedSuggestion: null, createdAt: Date.now(),
+    isElicitation: false, isReminderNotify: true,
+    agentId: "reminder",
+    autoExpireTimer: null,
+  };
+  pendingPermissions.push(permEntry);
+  showPermissionBubble(permEntry);
+  permLog(`reminder bubble show: message=${message}`);
+}
+
 function getPassiveNotifyAgentId(permEntry) {
   if (permEntry?.isCodexNotify) return "codex";
   if (permEntry?.isKimiNotify) return "kimi-cli";
+  if (permEntry?.isReminderNotify) return "reminder";
   return permEntry?.agentId || "unknown";
 }
 
@@ -971,7 +989,7 @@ function dismissPermissionsByAgent(agentId) {
   const toDismiss = pendingPermissions.filter((p) => p && p.agentId === agentId);
   if (toDismiss.length === 0) return 0;
   for (const perm of toDismiss) {
-    if (perm.isCodexNotify || perm.isKimiNotify) {
+    if (perm.isCodexNotify || perm.isKimiNotify || perm.isReminderNotify) {
       dismissPassiveNotify(perm, `dismiss-by-agent:${agentId}`);
       continue;
     }
@@ -1008,7 +1026,7 @@ function dismissPermissionsByAgent(agentId) {
 }
 
 function dismissInteractivePermissionBubbles() {
-  const toDismiss = pendingPermissions.filter((p) => p && !p.isCodexNotify && !p.isKimiNotify);
+  const toDismiss = pendingPermissions.filter((p) => p && !p.isCodexNotify && !p.isKimiNotify && !p.isReminderNotify);
   if (toDismiss.length === 0) return 0;
   for (const perm of toDismiss) {
     const idx = pendingPermissions.indexOf(perm);
@@ -1088,6 +1106,7 @@ return {
   handleBubbleHeight, handleDecide, cleanup,
   showCodexNotifyBubble, clearCodexNotifyBubbles,
   showKimiNotifyBubble, clearKimiNotifyBubbles,
+  showReminderBubble,
   refreshPassiveNotifyAutoClose,
   dismissPermissionsByAgent, dismissInteractivePermissionBubbles,
   syncPermissionShortcuts,

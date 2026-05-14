@@ -51,4 +51,4 @@ Kimi Code CLI（Kimi-CLI）现已采用 hook-only 集成（`~/.kimi/config.toml`
 
 ## 点击反应
 
-彩蛋——试试双击、连点 4 下、或反复戳 Clawd，会有隐藏反应。
+彩蛋——试试连点 4 下、或反复戳 Clawd，会有隐藏反应。（单击：戳戳；双击：拉回 VS Code。）

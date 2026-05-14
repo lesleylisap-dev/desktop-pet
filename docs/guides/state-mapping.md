@@ -53,4 +53,4 @@ Drag to the right screen edge (or right-click → "Mini Mode") to enter mini mod
 
 ## Click Reactions
 
-Easter eggs — try double-clicking, rapid 4-clicks, or poking Clawd repeatedly to discover hidden reactions.
+Easter eggs — try rapid 4-clicks or poking Clawd repeatedly to discover hidden reactions. (Single-click: poke. Double-click: bring VS Code to front.)

@@ -68,6 +68,8 @@ Copilot CLI 是唯一仍需手动配置 hooks 的受支持 agent；见 `docs/gui
 - 设置系统主链路是 `src/prefs.js` → `src/settings-controller.js` → `src/settings-store.js`，写入 side effects 收敛在 `src/settings-actions.js`
 - 启动时还会尝试自动安装 VS Code / Cursor terminal-focus extension，并初始化 updater
 - 远程场景依赖 `scripts/remote-deploy.sh` 和 SSH 反向端口转发
+- `src/secretary.js` 在 `app.whenReady()` 时先 kill 端口 7789 上的旧进程，再 spawn Python 后端（`backend/main.py`）；轮询 `/health` 就绪后订阅 SSE `/events`，把收到的事件通过 `secretary:event` IPC 广播到所有窗口；退出时在 Windows 上通过 `taskkill /F /T /PID` 强制终止
+- Buddy 后端固定端口 `127.0.0.1:7789`；数据库 `backend/data/pet.db`（SQLite）；scheduler 每分钟检查待办提醒和会议提醒，calendar 缓存每 15 分钟刷新一次；会议提醒仅在 `start_time` 落在工作时间 08:00–18:00 时触发
 
 ## Core Files
 
@@ -90,7 +92,7 @@ Copilot CLI 是唯一仍需手动配置 hooks 的受支持 agent；见 `docs/gui
 | `src/settings-controller.js` | 设置系统唯一写入者 |
 | `src/settings-store.js` | 不可变 snapshot store |
 | `src/settings-renderer.js` | Settings UI 主逻辑 |
-| `src/menu.js` | 托盘 / 右键菜单，串起设置、Dashboard、语言、mini mode、更新入口 |
+| `src/menu.js` | 托盘 / 右键菜单，串起设置、Dashboard、Buddy、语言、mini mode、更新入口 |
 | `src/mini.js` | 极简模式入场、滑动、peek、状态映射 |
 | `src/tick.js` | 主循环、鼠标轮询、眼球和 idle/sleep 逻辑 |
 | `src/drag-position.js` | 拖拽落点规范化与跨显示器钳制 |
@@ -98,6 +100,17 @@ Copilot CLI 是唯一仍需手动配置 hooks 的受支持 agent；见 `docs/gui
 | `src/updater.js` | Git 模式 / `electron-updater` 双路径更新逻辑 |
 | `src/focus.js` | 终端聚焦 |
 | `src/hit-renderer.js` + `src/hit-geometry.js` | 输入窗口命中、拖拽、连击反应 |
+| `src/secretary.js` | Python 后端进程管理（spawn / kill / stale-port 清理）+ SSE 订阅 + 秘书面板 BrowserWindow |
+| `backend/main.py` | FastAPI 应用入口；lifespan 管理 scheduler 启停和 calendar 缓存预热 |
+| `backend/database.py` | SQLite 初始化与列迁移（todos / memos / calendar_cache / notifications_log） |
+| `backend/scheduler.py` | 后台轮询线程：待办提醒、calendar 缓存 15 分钟刷新、会议 10 分钟提醒 |
+| `backend/routers/todos.py` | 待办 CRUD |
+| `backend/routers/memos.py` | 备忘录 CRUD + Claude 语义搜索 |
+| `backend/routers/calendar_outlook.py` | Outlook win32com 集成，独立 COM 线程 + `calendar_cache` 写入 |
+| `backend/routers/ai.py` | Claude API：通用问答、日报生成、自然语言解析待办 |
+| `backend/routers/events.py` | SSE `/events` 端点、`push_event()`、debug 触发端点 |
+| `renderer/secretary/panel.html` | 秘书面板 UI（4 Tab：待办 / 日历 / 备忘 / 对话） |
+| `renderer/secretary/panel.js` | 面板逻辑：fetch 后端 API，监听 `secretary:event` IPC，toast 通知 |
 | `agents/registry.js` | agent 注册表 |
 | `agents/codex-log-monitor.js` | Codex JSONL fallback 轮询 |
 | `agents/gemini-log-monitor.js` | Gemini session JSON 轮询 |
@@ -126,6 +139,9 @@ Copilot CLI 是唯一仍需手动配置 hooks 的受支持 agent；见 `docs/gui
 - 需要编辑发布素材时，先复制到 `assets/source/` 再改，不要直接改工作素材来源不明的文件
 - 主题状态、sleep/DND、mini mode、状态映射的细节在 `docs/project/theme-state-ui.md`
 - Settings 体系里，store 是唯一真相，controller 是唯一写入者；不要绕开 `settings-controller.js`
+- Buddy 后端端口固定 `127.0.0.1:7789`；Clawd 启动时先 kill 占用该端口的旧进程，再 spawn 新后端
+- win32com `calendar_outlook.py` 必须在独立 COM 线程运行，不能在 FastAPI async 事件循环直接调用；COM 线程通过 `queue.Queue` 接受任务，endpoint 通过 `run_in_executor` 投递
+- calendar 提醒过滤：`meeting_status NOT IN (0, 5)`（排除个人日程和已取消），`response_status != 4`（排除已拒绝）；`meeting_status = -1`（读取失败）默认放行以防漏提醒
 
 ## Testing
 
@@ -151,6 +167,9 @@ Copilot CLI 是唯一仍需手动配置 hooks 的受支持 agent；见 `docs/gui
 - Codex CLI official hooks 已接入；JSONL 轮询仍是 fallback，用于 hook 不可用、hook 未覆盖事件（如 WebSearch / compaction / abort）和历史兼容。Windows command 必须用 PowerShell `& "node" ...` 格式，裸 `"node" "hook.js"` 会 exit 1
 - Kiro 没有 global hooks，只能注入到 `~/.kiro/agents/*.json`
 - `src/renderer.js` 里给 `<img>` SVG 追加的 `?_t=` cache-bust query 不能删；Chromium 会复用同 URL SVG 的动画时间线，一次性动画会停在末帧
+- `pythonw.exe` 在 Windows 上无法通过 Node 的 `.kill()` 可靠终止；必须用 `taskkill /F /T /PID`，否则旧进程会占用端口 7789 导致新后端无法启动
+- `push_event()` 只对同进程内的 SSE 订阅有效；在外部 Python 脚本调用 `push_event` 写入的是空 `_clients` 列表，没有任何效果——调试时必须 POST 到运行中的后端（例如 `POST /debug/test-reminder`）
+- FastAPI body 参数必须用 `body: dict = {}` 而非 `payload: dict = None`；后者会让 route 静默不注册，不会报任何错误
 
 ## Do Not Revisit
 

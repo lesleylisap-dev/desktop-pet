@@ -194,6 +194,12 @@ function main() {
   const event = process.argv[2];
   if (!EVENT_TO_STATE[event]) process.exit(0);
 
+  // Debug log: write each hook invocation to C:/tmp/hook-debug.log
+  try {
+    fs.appendFileSync("C:/tmp/hook-debug.log",
+      `${new Date().toISOString()} ${event} ppid=${process.ppid}\n`);
+  } catch {}
+
   const config = getPlatformConfig();
   const resolve = createPidResolver({
     agentNames: { win: new Set(["claude.exe"]), mac: new Set(["claude"]) },
@@ -210,8 +216,14 @@ function main() {
     if (!body) process.exit(0);
     postStateToRunningServer(
       JSON.stringify(body),
-      { timeoutMs: 100 },
-      () => process.exit(0)
+      { timeoutMs: 2000 },
+      (ok, port) => {
+        try {
+          fs.appendFileSync("C:/tmp/hook-debug.log",
+            `  → delivered=${ok} port=${port} sid=${body.session_id}\n`);
+        } catch {}
+        process.exit(0);
+      }
     );
   });
 }

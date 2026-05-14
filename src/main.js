@@ -926,7 +926,7 @@ const _permCtx = {
   repositionUpdateBubble: () => repositionUpdateBubble(),
 };
 const _perm = require("./permission")(_permCtx);
-const { showPermissionBubble, resolvePermissionEntry, sendPermissionResponse, repositionBubbles, permLog, PASSTHROUGH_TOOLS, showCodexNotifyBubble, clearCodexNotifyBubbles, showKimiNotifyBubble, clearKimiNotifyBubbles, syncPermissionShortcuts, replyOpencodePermission } = _perm;
+const { showPermissionBubble, resolvePermissionEntry, sendPermissionResponse, repositionBubbles, permLog, PASSTHROUGH_TOOLS, showCodexNotifyBubble, clearCodexNotifyBubbles, showKimiNotifyBubble, clearKimiNotifyBubbles, showReminderBubble, syncPermissionShortcuts, replyOpencodePermission } = _perm;
 const pendingPermissions = _perm.pendingPermissions;
 let permDebugLog = null; // set after app.whenReady()
 let updateDebugLog = null; // set after app.whenReady()
@@ -1180,7 +1180,7 @@ const { startMainTick, resetIdleTimer } = _tick;
 
 // ── Terminal focus — delegated to src/focus.js ──
 const _focus = require("./focus")({ _allowSetForeground });
-const { initFocusHelper, killFocusHelper, focusTerminalWindow, clearMacFocusCooldownTimer } = _focus;
+const { initFocusHelper, killFocusHelper, focusTerminalWindow, focusVSCodeWindow, clearMacFocusCooldownTimer } = _focus;
 
 function focusDashboardSession(sessionId) {
   if (!sessionId) return;
@@ -1403,6 +1403,12 @@ const _menuCtx = {
   get petHidden() { return petHidden; },
   togglePetVisibility: () => togglePetVisibility(),
   bringPetToPrimaryDisplay: () => bringPetToPrimaryDisplay(),
+  reloadPet: () => {
+    if (win && !win.isDestroyed()) win.webContents.reload();
+    if (hitWin && !hitWin.isDestroyed()) hitWin.webContents.reload();
+    const sessionHudWin = getSessionHudWindow();
+    if (sessionHudWin && !sessionHudWin.isDestroyed()) sessionHudWin.webContents.reload();
+  },
   get isQuitting() { return isQuitting; },
   set isQuitting(v) { isQuitting = v; },
   get menuOpen() { return menuOpen; },
@@ -1445,6 +1451,9 @@ const _menuCtx = {
   getActiveThemeCapabilities: () => activeTheme ? activeTheme._capabilities : null,
   ensureUserThemesDir: () => themeLoader.ensureUserThemesDir(),
   openSettingsWindow: () => openSettingsWindow(),
+  openSecretary: () => require("./secretary").show(getPetWindowBounds()),
+  hideSessionHud: () => _sessionHud.hideSessionHud(),
+  repositionSessionHud: () => repositionSessionHud(),
 };
 const _menu = require("./menu")(_menuCtx);
 const { t, buildContextMenu, buildTrayMenu, rebuildAllMenus, createTray,
@@ -2357,6 +2366,7 @@ ipcMain.handle("dashboard:set-session-alias", async (_event, payload) => {
 ipcMain.handle("session-hud:get-i18n", () => getDashboardI18nPayload());
 ipcMain.on("session-hud:focus-session", (_event, sessionId) => focusDashboardSession(sessionId));
 ipcMain.on("session-hud:open-dashboard", () => showDashboard());
+ipcMain.on("session-hud:dismiss-reminder", () => _sessionHud.dismissReminderInHud());
 
 ipcMain.handle("settings:get-snapshot", () => _settingsController.getSnapshot());
 ipcMain.handle("settings:getShortcutFailures", () =>
@@ -3250,6 +3260,14 @@ function createWindow() {
   win.loadFile(path.join(__dirname, "index.html"));
   applyPetWindowBounds(initialVirtualBounds);
   win.showInactive();
+  // Transparent windows on Windows don't repaint after first show if content
+  // wasn't ready yet — re-show after load completes to guarantee visibility.
+  win.webContents.once("did-finish-load", () => {
+    if (win && !win.isDestroyed()) {
+      win.showInactive();
+      keepOutOfTaskbar(win);
+    }
+  });
   keepOutOfTaskbar(win);
   // macOS: apply after showInactive() — it resets NSWindowCollectionBehavior
   reapplyMacVisibility();
@@ -3415,8 +3433,16 @@ function createWindow() {
     if (best) focusTerminalWindow(best.sourcePid, best.cwd, best.editor, best.pidChain);
   });
 
+  ipcMain.on("open-vscode", () => {
+    focusVSCodeWindow();
+  });
+
   ipcMain.on("show-dashboard", () => {
     showDashboard();
+  });
+
+  ipcMain.on("open-secretary", () => {
+    require("./secretary").show(getPetWindowBounds());
   });
 
   ipcMain.on("bubble-height", (event, height) => _perm.handleBubbleHeight(event, height));
@@ -3932,5 +3958,30 @@ if (!gotTheLock) {
   app.on("window-all-closed", () => {
     if (!isQuitting) return;
     app.quit();
+  });
+}
+
+// ── Secretary: start Python backend + register IPC ──
+{
+  const _secretary = require("./secretary");
+
+  // Extract 1-2 meaningful words for narrow HUD display (~86px title area)
+  function _meetingHudTitle(subject) {
+    const cleaned = (subject || "").replace(/\s*[\[\(（【].*/, "").trim();
+    const words = cleaned.split(/\s+/).filter((w) => w.length >= 2 && !/^\d+$/.test(w));
+    return words.slice(0, 2).join(" ") || (subject || "").slice(0, 10);
+  }
+
+  _secretary.events.on("event", (ev) => {
+    if (ev.type === "reminder") {
+      applyState(_mini.getMiniMode() ? "mini-alert" : "notification");
+      _sessionHud.showReminderInHud(ev.title || ev.message);
+      if (_mini.getMiniMode()) showReminderBubble({ message: ev.message });
+    }
+    if (ev.type === "calendar-alert") {
+      applyState(_mini.getMiniMode() ? "mini-alert" : "notification");
+      _sessionHud.showReminderInHud(_meetingHudTitle(ev.subject || ev.message));
+      if (_mini.getMiniMode()) showReminderBubble({ message: ev.message });
+    }
   });
 }
