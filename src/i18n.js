@@ -299,6 +299,8 @@ const i18n = {
     bubbleFollow: "對話框隨著桌寵移動",
     hideBubbles: "隱藏對話框",
     openDashboard: "開啟 Dashboard",
+    openSecretary: "Buddy",
+    reloadPet: "重新載入桌寵",
     dashboardWindowTitle: "工作階段",
     dashboardCount: "{n} 個進行中",
     dashboardEmpty: "沒有進行中的工作階段",
