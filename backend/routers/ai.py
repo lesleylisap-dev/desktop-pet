@@ -103,6 +103,119 @@ def chat(body: ChatRequest):
         return {"reply": f"出错了：{e}"}
 
 
+def _parse_datetime_local(text: str):
+    """Rule-based Chinese datetime parser — no Claude needed."""
+    import re
+    from datetime import datetime, timedelta
+    now = datetime.now()
+
+    # ── Chinese numeral → int ──
+    _CN = {'零':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9}
+    def cn2i(s: str) -> int:
+        if s.isdigit():
+            return int(s)
+        if s == '十':
+            return 10
+        if s.startswith('十'):
+            return 10 + _CN.get(s[1:], 0)
+        if s.endswith('十'):
+            return _CN.get(s[0], 0) * 10
+        return _CN.get(s, 0)
+
+    # Matches Arabic digits or Chinese hour numerals (一…十二)
+    _H = r'(\d{1,2}|十[一二]?|[一二三四五六七八九])'
+    _M = r'(\d{2})'
+
+    result_date = None
+    result_time = None
+
+    # ── Date ──
+    if re.search(r'今天|今日', text):
+        result_date = now.date()
+    elif re.search(r'明天|明日', text):
+        result_date = (now + timedelta(days=1)).date()
+    elif re.search(r'后天', text):
+        result_date = (now + timedelta(days=2)).date()
+    elif m := re.search(r'下周([一二三四五六日天])', text):
+        wd = {'一':0,'二':1,'三':2,'四':3,'五':4,'六':5,'日':6,'天':6}[m.group(1)]
+        diff = (wd - now.weekday()) % 7 or 7
+        result_date = (now + timedelta(days=diff + 7)).date()
+    elif m := re.search(r'本周([一二三四五六日天])', text):
+        wd = {'一':0,'二':1,'三':2,'四':3,'五':4,'六':5,'日':6,'天':6}[m.group(1)]
+        diff = (wd - now.weekday()) % 7
+        result_date = (now + timedelta(days=diff)).date()
+    elif m := re.search(r'(\d{1,2})月(\d{1,2})日?', text):
+        try:
+            result_date = now.replace(month=int(m.group(1)), day=int(m.group(2))).date()
+        except ValueError:
+            pass
+
+    # ── Time ── (check 点半 before generic 点 to avoid partial match)
+    _prefix_am = r'(上午|早上|早晨)'
+    _prefix_pm = r'(下午|晚上|午后)'
+    _prefix_noon = r'中午'
+
+    def _match_time(prefix_pattern, text, pm=False):
+        for pat, mn_fn in [
+            (rf'{prefix_pattern}{_H}点半',  lambda m: 30),
+            (rf'{prefix_pattern}{_H}[点:](\d{{2}})', lambda m: int(m.group(3))),
+            (rf'{prefix_pattern}{_H}[:：](\d{{2}})', lambda m: int(m.group(3))),
+            (rf'{prefix_pattern}{_H}点',    lambda m: 0),
+        ]:
+            m = re.search(pat, text)
+            if m:
+                h = cn2i(m.group(2))
+                if pm and h < 12: h += 12
+                try:
+                    mn = mn_fn(m)
+                except (IndexError, TypeError):
+                    mn = 0
+                return (h, mn)
+        return None
+
+    rt = _match_time(_prefix_pm, text, pm=True)
+    if rt is None:
+        rt = _match_time(_prefix_am, text, pm=False)
+    if rt is None:
+        # 中午
+        for pat, mn_fn in [
+            (rf'{_prefix_noon}{_H}点半',  lambda m: 30),
+            (rf'{_prefix_noon}{_H}[点:](\d{{2}})', lambda m: int(m.group(2))),
+            (rf'{_prefix_noon}{_H}点',    lambda m: 0),
+        ]:
+            m = re.search(pat, text)
+            if m:
+                h = cn2i(m.group(1))
+                if h < 12: h += 12
+                try:
+                    mn = mn_fn(m)
+                except (IndexError, TypeError):
+                    mn = 0
+                rt = (h, mn)
+                break
+    if rt is None:
+        if m := re.search(r'(\d{1,2})[:：](\d{2})', text):
+            rt = (int(m.group(1)), int(m.group(2)))
+    if rt is None:
+        if m := re.search(rf'{_H}点半', text):
+            rt = (cn2i(m.group(1)), 30)
+        elif m := re.search(rf'{_H}点', text):
+            rt = (cn2i(m.group(1)), 0)
+    result_time = rt
+
+    if result_date and result_time:
+        return f"{result_date} {result_time[0]:02d}:{result_time[1]:02d}:00"
+    if result_date:
+        return f"{result_date} 09:00:00"
+    if result_time:
+        h, mn = result_time
+        candidate = now.replace(hour=h, minute=mn, second=0, microsecond=0)
+        if candidate <= now:
+            candidate += timedelta(days=1)
+        return candidate.strftime("%Y-%m-%d %H:%M:%S")
+    return None
+
+
 @router.post("/parse-todo")
 def parse_todo(body: ParseTodoRequest):
     from datetime import datetime
@@ -121,7 +234,9 @@ def parse_todo(body: ParseTodoRequest):
             text = text.split("```")[1].replace("json", "").strip()
         return json.loads(text)
     except Exception:
-        return {"title": body.text, "detail": None, "remind_at": None, "priority": 1}
+        # Claude unavailable — use local regex parser for time
+        remind_at = _parse_datetime_local(body.text)
+        return {"title": body.text, "detail": None, "remind_at": remind_at, "priority": 1}
 
 
 @router.post("/daily-briefing")

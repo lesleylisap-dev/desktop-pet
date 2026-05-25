@@ -84,7 +84,8 @@ async function addTodo() {
   const parsed = await api('POST', '/ai/parse-todo', { text });
   if (parsed && parsed.title) {
     await api('POST', '/todos', parsed);
-    toast(`已添加：${parsed.title}`);
+    const timeHint = parsed.remind_at ? ` ⏰ ${parsed.remind_at.slice(5, 16)}` : '';
+    toast(`已添加：${parsed.title}${timeHint}`);
   } else {
     await api('POST', '/todos', { title: text });
     toast('已添加');
@@ -225,6 +226,7 @@ function connectSSE() {
       if (ev.type === 'reminder') toast(`⏰ ${ev.message}`, 5000);
       if (ev.type === 'calendar-alert') toast(`📅 ${ev.message}`, 5000);
       if (ev.type === 'claude-done') toast('✅ Claude 任务完成');
+      if (ev.type === 'todo-created') loadTodos();
       if (ev.type === 'daily-briefing') {
         // Switch to chat tab and show briefing
         document.querySelector('[data-tab="chat"]').click();

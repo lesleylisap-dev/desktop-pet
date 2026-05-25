@@ -4,7 +4,7 @@
  * Loaded once at the end of main.js.
  */
 
-const { app, BrowserWindow, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, shell } = require('electron');
 const { spawn } = require('child_process');
 const { EventEmitter } = require('events');
 const http = require('http');
@@ -16,6 +16,7 @@ const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
 const BACKEND_SCRIPT = path.join(__dirname, '..', 'backend', 'main.py');
 
 let secretaryWin = null;
+let _backendShouldRun = true;
 let backendProc = null;
 let _sseRetryTimer = null;
 const events = new EventEmitter();
@@ -105,6 +106,10 @@ function startBackend() {
       fs.appendFileSync(BACKEND_LOG, `[${new Date().toISOString()}] backendProc exited code=${code}\n`);
     }
     backendProc = null;
+    if (_backendShouldRun) {
+      fs.appendFileSync(BACKEND_LOG, `[${new Date().toISOString()}] auto-restarting backend in 2s\n`);
+      setTimeout(() => { if (_backendShouldRun && !backendProc) startBackend(); }, 2000);
+    }
   });
 }
 
@@ -240,6 +245,11 @@ function show(petBounds) {
     path.join(__dirname, '..', 'renderer', 'secretary', 'panel.html')
   );
 
+  secretaryWin.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
   secretaryWin.on('blur', () => {
     if (secretaryWin && !secretaryWin.isDestroyed()) secretaryWin.hide();
   });
@@ -262,6 +272,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  _backendShouldRun = false;
   if (_sseRetryTimer) clearTimeout(_sseRetryTimer);
   stopBackend();
   // Release the single-instance lock immediately so a quickly-relaunched instance

@@ -90,6 +90,7 @@ def _poll_ntfy_queries():
                         if remind_at:
                             confirm += f"\n⏰ {remind_at[:16]}"
                         _ntfy_push("✅ 待办创建", confirm)
+                        push_event({"type": "todo-created", "title": title})
                     else:
                         _ntfy_push("❌ 创建失败", "格式解析失败")
                 else:
@@ -110,12 +111,23 @@ def _poll_ntfy_queries():
                                 db.commit()
                                 db.close()
                             _ntfy_push("✅ 待办创建", f"已创建：{_content}（无时间）")
+                            push_event({"type": "todo-created", "title": _content})
                             _created = True
                         except Exception:
                             pass
                         break
                 if not _created:
-                    _ntfy_push("🤖 AI回复", f"出错了：{e}")
+                    # Claude unavailable — create todo from raw message as fallback
+                    try:
+                        with _lock:
+                            db = get_db()
+                            db.execute("INSERT INTO todos (title, remind_at) VALUES (?, ?)", (query, None))
+                            db.commit()
+                            db.close()
+                        _ntfy_push("✅ 待办创建", f"已创建（AI不可用）：{query}")
+                        push_event({"type": "todo-created", "title": query})
+                    except Exception:
+                        _ntfy_push("❌ 创建失败", f"出错了：{e}")
     except Exception as e:
         print(f"[ntfy-poll] error: {e}")
 
