@@ -2,14 +2,39 @@
 
 const API = 'http://127.0.0.1:7789';
 
+// ── Frontend error reporting ──
+function reportError(message, detail) {
+  try {
+    fetch(API + '/log', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ level: 'error', message, detail: detail || '' }),
+    }).catch(() => {});
+  } catch (_) {}
+}
+
+window.onerror = (msg, src, line, col, err) => {
+  reportError(`${msg} (${src}:${line}:${col})`, err && err.stack);
+};
+window.addEventListener('unhandledrejection', (ev) => {
+  const reason = ev.reason;
+  reportError(`UnhandledRejection: ${reason}`, reason && reason.stack);
+});
+
 // ── API helper ──
 async function api(method, path, body) {
   const opts = { method, headers: { 'Content-Type': 'application/json' } };
   if (body) opts.body = JSON.stringify(body);
   try {
     const r = await fetch(API + path, opts);
+    if (!r.ok) {
+      const text = await r.text();
+      reportError(`api ${method} ${path} → HTTP ${r.status}`, text);
+      return { error: `HTTP ${r.status}` };
+    }
     return await r.json();
   } catch (e) {
+    reportError(`api ${method} ${path} → ${e.message}`, e.stack);
     return { error: e.message };
   }
 }
@@ -193,10 +218,35 @@ async function searchMemos() {
 document.getElementById('chat-send').addEventListener('click', sendChat);
 document.getElementById('chat-input').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
 
+document.getElementById('chat-new-topic').addEventListener('click', async () => {
+  const btn = document.getElementById('chat-new-topic');
+  btn.disabled = true;
+  btn.textContent = '…';
+  const card = await api('POST', '/ai/knowledge-card', {});
+  btn.disabled = false;
+  btn.textContent = '🎲';
+  if (card && card.error) {
+    toast(`生成失败：${card.error}`);
+    return;
+  }
+  // Fallback: if SSE didn't deliver the card already, render it directly
+  if (card && card.title) {
+    const container = document.getElementById('chat-messages');
+    const already = container.querySelector(`[data-card-title="${CSS.escape(card.title)}"]`);
+    if (!already) appendCard(card);
+  }
+});
+
 async function sendChat() {
   const input = document.getElementById('chat-input');
   const msg = input.value.trim();
   if (!msg) return;
+  if (msg === '/reset') {
+    input.value = '';
+    await api('DELETE', '/friend/reset');
+    location.reload();
+    return;
+  }
   input.value = '';
   appendMsg('user', msg);
   const thinking = appendMsg('bot', '思考中…', 'thinking');
@@ -207,8 +257,27 @@ async function sendChat() {
 
 function appendMsg(role, text, extra = '') {
   const el = document.createElement('div');
-  el.className = `msg ${role} ${extra}`;
+  el.className = `msg ${role} ${extra}`.trim();
   el.textContent = text;
+  const container = document.getElementById('chat-messages');
+  container.appendChild(el);
+  container.scrollTop = container.scrollHeight;
+  return el;
+}
+
+function appendCard(card) {
+  const typeEmoji = {
+    '书籍': '📚', '历史事件': '🏛️', '哲学问题': '🤔',
+    '科学发现': '🔬', 'AI与技术': '🤖', '社会现象': '🌍', '艺术': '🎨'
+  }[card.type] || '💡';
+  const el = document.createElement('div');
+  el.className = 'msg bot card-msg';
+  el.dataset.cardTitle = card.title;
+  el.innerHTML =
+    `<span class="card-badge">${typeEmoji} ${esc(card.type)}</span>` +
+    `<strong>${esc(card.title)}</strong>` +
+    `<p>${esc(card.summary)}</p>` +
+    `<em class="card-hook">${esc(card.hook)}</em>`;
   const container = document.getElementById('chat-messages');
   container.appendChild(el);
   container.scrollTop = container.scrollHeight;
@@ -227,8 +296,23 @@ function connectSSE() {
       if (ev.type === 'calendar-alert') toast(`📅 ${ev.message}`, 5000);
       if (ev.type === 'claude-done') toast('✅ Claude 任务完成');
       if (ev.type === 'todo-created') loadTodos();
+      if (ev.type === 'startup-greeting') {
+        appendMsg('bot', ev.message);
+      }
+      if (ev.type === 'knowledge-card') {
+        // From dice button or 09:30 scheduler — switch to chat tab
+        document.querySelector('[data-tab="chat"]').click();
+        appendCard(ev.card);
+      }
+      if (ev.type === 'startup-card') {
+        // Morning auto-load — silent, don't switch tab
+        appendCard(ev.card);
+      }
+      if (ev.type === 'friend-onboarding') {
+        document.querySelector('[data-tab="chat"]').click();
+        appendMsg('bot', ev.message);
+      }
       if (ev.type === 'daily-briefing') {
-        // Switch to chat tab and show briefing
         document.querySelector('[data-tab="chat"]').click();
         appendMsg('bot', '早安！正在生成今日日报…');
         api('POST', '/ai/daily-briefing').then(d => {
@@ -281,9 +365,16 @@ async function initWhenReady() {
   }
   // Backend is ready — render todos and stop retrying
   const list = document.getElementById('todo-list');
-  if (!Array.isArray(data)) { list.innerHTML = '<div class="empty">无法连接到后端</div>'; return; }
-  if (data.length === 0) { list.innerHTML = '<div class="empty">暂无待办 ✓</div>'; return; }
-  list.innerHTML = '';
-  data.forEach(t => list.appendChild(makeTodoItem(t)));
+  if (!Array.isArray(data)) {
+    list.innerHTML = '<div class="empty">无法连接到后端</div>';
+  } else if (data.length === 0) {
+    list.innerHTML = '<div class="empty">暂无待办 ✓</div>';
+  } else {
+    list.innerHTML = '';
+    data.forEach(t => list.appendChild(makeTodoItem(t)));
+  }
+
+  // Morning greeting + first card of the day (silent, backend decides if today already has one)
+  api('POST', '/ai/morning-greeting', {});
 }
 initWhenReady();

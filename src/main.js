@@ -2085,6 +2085,7 @@ registerSessionIpc({
       console.warn("Clawd: failed to pin Session HUD:", result.message);
     }
   },
+  dismissReminder: () => _sessionHud.dismissReminderInHud(),
 });
 
 function createWindow() {

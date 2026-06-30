@@ -197,3 +197,10 @@ body {
 /* Priority colors */
 .p2 .item-title::before { content: "● "; color: var(--warn); }
 .p3 .item-title::before { content: "● "; color: var(--danger); }
+
+/* Knowledge card */
+.card-msg { border-left: 3px solid var(--accent); padding-left: 10px; background: var(--surface); max-width: 95%; }
+.card-badge { font-size: .75rem; background: var(--accent); color: #fff; border-radius: 4px; padding: 1px 6px; margin-bottom: 4px; display: inline-block; }
+.card-msg strong { display: block; margin: 4px 0 6px; font-size: 13px; }
+.card-msg p { line-height: 1.5; color: var(--text); margin: 0; }
+.card-hook { color: var(--text-muted); font-size: .85rem; display: block; margin-top: 6px; font-style: italic; }

@@ -455,6 +455,11 @@ module.exports = function initSessionHud(ctx) {
     hudWindow.webContents.once("did-finish-load", () => {
       didFinishLoad = true;
       sendI18n();
+      while (pendingReminderQueue.length > 0) {
+        const item = pendingReminderQueue.shift();
+        if (!hudWindow || hudWindow.isDestroyed()) break;
+        hudWindow.webContents.send("session-hud:show-reminder", item);
+      }
       syncSessionHud();
     });
     hudWindow.on("closed", () => {

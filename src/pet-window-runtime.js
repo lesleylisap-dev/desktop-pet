@@ -709,21 +709,26 @@ function createPetWindowRuntime(options = {}) {
 
   function handleDisplayRemoved() {
     reapplyMacVisibility();
-    const win = getRenderWindow();
-    if (!isLiveWindow(win)) return;
-    if (getMiniTransitioning()) return;
-    if (getMiniMode()) {
-      exitMiniMode();
-      return;
-    }
-    const current = getPetWindowBounds();
-    const size = getKeepSizeAcrossDisplays()
-      ? { width: current.width, height: current.height }
-      : getCurrentPixelSize();
-    const clamped = clampToScreenVisual(current.x, current.y, size.width, size.height);
-    applyPetWindowBounds({ ...clamped, width: size.width, height: size.height });
-    syncHitWin();
-    repositionAnchoredSurfaces();
+    // screen.getAllDisplays() on Windows may still include the removed display
+    // at the moment this event fires. Defer the reposition so the OS finishes
+    // updating its display list before we compute the clamp target.
+    setTimeout(() => {
+      const win = getRenderWindow();
+      if (!isLiveWindow(win)) return;
+      if (getMiniTransitioning()) return;
+      if (getMiniMode()) {
+        exitMiniMode();
+        return;
+      }
+      const current = getPetWindowBounds();
+      const size = getKeepSizeAcrossDisplays()
+        ? { width: current.width, height: current.height }
+        : getCurrentPixelSize();
+      const clamped = clampToScreenVisual(current.x, current.y, size.width, size.height);
+      applyPetWindowBounds({ ...clamped, width: size.width, height: size.height });
+      syncHitWin();
+      repositionAnchoredSurfaces();
+    }, 200);
   }
 
   function handleDisplayAdded() {

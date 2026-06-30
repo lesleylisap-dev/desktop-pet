@@ -52,6 +52,38 @@ def init_db():
                 message TEXT NOT NULL,
                 created_at TEXT DEFAULT (datetime('now','localtime'))
             );
+            CREATE TABLE IF NOT EXISTS friend_profile (
+                key TEXT PRIMARY KEY,
+                value TEXT,
+                updated_at TEXT DEFAULT (datetime('now','localtime'))
+            );
+            CREATE TABLE IF NOT EXISTS conversations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                card_type TEXT,
+                card_title TEXT,
+                card_summary TEXT,
+                date TEXT,
+                topic_summary TEXT,
+                highlights TEXT,
+                status TEXT DEFAULT 'active',
+                created_at TEXT DEFAULT (datetime('now','localtime'))
+            );
+            CREATE TABLE IF NOT EXISTS chat_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id INTEGER,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at TEXT DEFAULT (datetime('now','localtime'))
+            );
+            CREATE TABLE IF NOT EXISTS pending_questions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id INTEGER,
+                question TEXT NOT NULL,
+                context TEXT,
+                resolved INTEGER DEFAULT 0,
+                resolved_at TEXT,
+                created_at TEXT DEFAULT (datetime('now','localtime'))
+            );
         """)
         conn.commit()
         # Migrate: add meeting_status / response_status if missing
@@ -63,4 +95,36 @@ def init_db():
                 conn.commit()
             except Exception:
                 pass  # column already exists
+        # Migrate: create new tables for existing DBs that predate this schema
+        for stmt in [
+            """CREATE TABLE IF NOT EXISTS conversations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                card_type TEXT, card_title TEXT, card_summary TEXT, date TEXT,
+                topic_summary TEXT, status TEXT DEFAULT 'active',
+                created_at TEXT DEFAULT (datetime('now','localtime'))
+            )""",
+            """CREATE TABLE IF NOT EXISTS pending_questions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id INTEGER, question TEXT NOT NULL, context TEXT,
+                resolved INTEGER DEFAULT 0, resolved_at TEXT,
+                created_at TEXT DEFAULT (datetime('now','localtime'))
+            )""",
+        ]:
+            try:
+                conn.execute(stmt)
+                conn.commit()
+            except Exception:
+                pass
+        # Migrate: add conversation_id to chat_messages if missing
+        try:
+            conn.execute("ALTER TABLE chat_messages ADD COLUMN conversation_id INTEGER")
+            conn.commit()
+        except Exception:
+            pass
+        # Migrate: add highlights to conversations if missing
+        try:
+            conn.execute("ALTER TABLE conversations ADD COLUMN highlights TEXT")
+            conn.commit()
+        except Exception:
+            pass
         conn.close()

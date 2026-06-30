@@ -9,6 +9,7 @@ from routers.events import push_event
 _running = False
 _thread = None
 _last_calendar_refresh = 0.0
+_card_pushed_date = ""
 
 NTFY_TOPIC = "pet-remind-416cb63ae2cb"
 NTFY_QUERY_TOPIC = "pet-query-416cb63ae2cd"
@@ -209,6 +210,21 @@ def _check_daily_briefing():
         push_event({"type": "daily-briefing", "message": "早安！点击查看今日日程"})
 
 
+def _check_knowledge_card():
+    """Push knowledge card once per day at 09:30."""
+    global _card_pushed_date
+    now_dt = datetime.now()
+    now_str = now_dt.strftime("%H:%M")
+    today = now_dt.strftime("%Y-%m-%d")
+    if now_str == "09:30" and _card_pushed_date != today:
+        _card_pushed_date = today
+        try:
+            from routers.ai import get_knowledge_card
+            get_knowledge_card()
+        except Exception as e:
+            print(f"[scheduler] knowledge card error: {e}")
+
+
 def _ntfy_daily_briefing():
     """Push today's meetings + open todos via ntfy at 07:50."""
     if datetime.now().strftime("%H:%M") != "07:50":
@@ -271,6 +287,10 @@ def _scheduler_loop():
                 _check_daily_briefing()
             except Exception as e:
                 print(f"[scheduler] briefing check error: {e}")
+            try:
+                _check_knowledge_card()
+            except Exception as e:
+                print(f"[scheduler] knowledge card check error: {e}")
             try:
                 _ntfy_daily_briefing()
             except Exception as e:
